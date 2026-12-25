@@ -1,0 +1,15 @@
+.next
+node_modules
+dist
+build
+out
+coverage
+playwright-report
+test-results
+prisma/migrations
+docs
+.agents
+agent.md
+package-lock.json
+next-env.d.ts
+*.tsbuildinfo

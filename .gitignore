@@ -13,3 +13,11 @@ build/
 
 # Debug logs
 npm-debug.log*
+
+# TypeScript / Next.js generated
+next-env.d.ts
+*.tsbuildinfo
+
+# Playwright output
+playwright-report/
+test-results/

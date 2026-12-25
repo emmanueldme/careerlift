@@ -1,0 +1,104 @@
+// CareerLift — Prisma Schema Foundation (v0.3 PRD alignment)
+//
+// IMPORTANT:
+// - Migrations are generated as draft files only; NEVER apply migrations here.
+// - Unresolved requirements are intentionally NOT hardcoded as schema constraints:
+//   - [VERIFY C-02/C-03] OTP expiry (2 min vs 10 min) and lockout (10 min vs 15 min)
+//     are represented as timestamp fields (expiresAt, lockedUntil).
+//   - [ASSUMPTION] Daily quota window uses Africa/Lagos (WAT, UTC+1) date key;
+//     the 3/day cap is NOT hardcoded in the schema.
+//   - [ASSUMPTION] Raw uploaded media uses a provisional 24-hour TTL (expiresAt),
+//     pending NDPA sign-off.
+//   - [ASSUMPTION] Billing/subscriptions are out of scope and excluded.
+//   - [VERIFY] Speech-to-text provider fields are excluded pending decision.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum DraftKind {
+  CV
+  COVER_LETTER
+}
+
+enum MediaKind {
+  PHOTO
+  AUDIO
+}
+
+// [ASSUMPTION] Minimal passwordless account keyed by normalized email address.
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  drafts      DocumentDraft[]
+  quotaUsages DailyQuotaUsage[]
+  media       MediaUpload[]
+}
+
+// Stores hashed one-time email codes only (never plaintext codes or passwords).
+model AuthCode {
+  id             String    @id @default(cuid())
+  email          String
+  codeHash       String
+  expiresAt      DateTime
+  consumedAt     DateTime?
+  failedAttempts Int       @default(0)
+  lockedUntil    DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@index([email, createdAt])
+}
+
+// [ASSUMPTION] Tracks per-user daily AI request usage keyed by YYYY-MM-DD (Africa/Lagos).
+model DailyQuotaUsage {
+  id           String   @id @default(cuid())
+  userId       String
+  quotaDate    String
+  requestCount Int      @default(0)
+  updatedAt    DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, quotaDate])
+}
+
+// Stores user Markdown drafts for CVs and cover letters.
+model DocumentDraft {
+  id              String    @id @default(cuid())
+  userId          String
+  kind            DraftKind
+  title           String
+  contentMarkdown String
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, kind])
+}
+
+// [ASSUMPTION] Tracks uploaded raw media metadata and provisional 24h TTL marker.
+// Raw file bytes are not stored in PostgreSQL.
+model MediaUpload {
+  id        String    @id @default(cuid())
+  userId    String
+  kind      MediaKind
+  mimeType  String
+  byteSize  Int
+  expiresAt DateTime
+  deletedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([expiresAt, deletedAt])
+}
